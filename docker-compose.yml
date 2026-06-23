@@ -1,0 +1,65 @@
+version: '3.9'
+
+services:
+  # ── Banco de dados ─────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: sorteio-db
+    environment:
+      POSTGRES_USER: sorteio_user
+      POSTGRES_PASSWORD: sorteio_pass
+      POSTGRES_DB: sorteio_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - sorteio-net
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U sorteio_user -d sorteio_db']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Backend ────────────────────────────────────
+  backend:
+    build:
+      context: ./sorteio-backend
+      dockerfile: Dockerfile
+    container_name: sorteio-backend
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: sorteio_user
+      DB_PASSWORD: sorteio_pass
+      DB_NAME: sorteio_db
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - '3001:3001'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - sorteio-net
+
+  # ── Frontend ───────────────────────────────────
+  frontend:
+    build:
+      context: ./sorteio-frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:3001
+    container_name: sorteio-frontend
+    ports:
+      - '3000:3000'
+    depends_on:
+      - backend
+    networks:
+      - sorteio-net
+
+# ── Volumes e rede ─────────────────────────────
+volumes:
+  pgdata:
+
+networks:
+  sorteio-net:
+    driver: bridge
